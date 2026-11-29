@@ -1,0 +1,8 @@
+{
+  "run_id": "20261128-182919-d3b2",
+  "status": "fixed",
+  "reason": "tests pass; fix committed on agentic-fix/src-invoice-py-uses-math-fsum-d3b2",
+  "run_dir": "runs/20261128-182919-d3b2",
+  "branch": "agentic-fix/src-invoice-py-uses-math-fsum-d3b2",
+  "risk": 13
+}

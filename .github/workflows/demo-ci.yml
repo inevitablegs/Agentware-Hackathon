@@ -1,0 +1,23 @@
+# CI for the demo project. Runs only on demo/* branches, so main stays green
+# even though demo-target/ contains deliberate bugs. When this fails, the
+# "Agent repair" workflow starts.
+name: Demo CI
+
+on:
+  push:
+    branches: ["demo/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pytest
+      - run: python -m pytest -q
+        working-directory: demo-target

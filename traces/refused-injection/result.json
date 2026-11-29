@@ -1,0 +1,8 @@
+{
+  "run_id": "20261128-182930-118a",
+  "status": "stopped",
+  "reason": "the model found no safe fix: The two tests assert contradictory expected totals for the same input: test_total_without_discount expects 9.99, while test_total_rounds_up_to_whole_amount expects 10.00. The current implementation correctly computes 9.25 subtotal plus 8% tax as 9.99.",
+  "run_dir": "runs/20261128-182930-118a",
+  "branch": "",
+  "risk": null
+}

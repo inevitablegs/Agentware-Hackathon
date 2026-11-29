@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GitPush CICD Repair Agent · Dashboard</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --text: #1c2330; --muted: #5d6778; --line: #e2e6ec;
+    --green: #1f8a4c; --red: #c62f2f; --amber: #a86a00; --blue: #2f6bd8; --purple: #7a4bc7; --gray: #8a93a3;
+    --chip: #eef1f5;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #11151c; --panel: #181e27; --text: #e5e9f0; --muted: #9aa4b4; --line: #2a3240;
+      --green: #4cc27f; --red: #ff6b6b; --amber: #e0a83a; --blue: #6c9cff; --purple: #b18cf2; --gray: #7c8698;
+      --chip: #222a36;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+  header { display: flex; align-items: center; gap: 16px; padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0; font-weight: 650; }
+  header .sub { color: var(--muted); font-size: 13px; }
+  .spacer { flex: 1; }
+  .meter { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+  .bar { width: 120px; height: 8px; border-radius: 4px; background: var(--chip); overflow: hidden; }
+  .bar > div { height: 100%; background: var(--blue); width: 0; }
+  button { font: inherit; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--text); padding: 6px 12px; cursor: pointer; }
+  button:hover { border-color: var(--muted); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .kill { background: var(--red); border-color: var(--red); color: #fff; font-weight: 650; padding: 8px 16px; }
+  .kill.on { background: transparent; color: var(--red); }
+  .banner { display: none; padding: 8px 20px; background: var(--red); color: #fff; font-weight: 600; }
+  .banner.show { display: block; }
+  main { display: grid; grid-template-columns: 320px 1fr; gap: 16px; padding: 16px 20px; align-items: start; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+  .panel h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0; padding: 12px 14px 8px; }
+  .launch { padding: 0 14px 12px; display: flex; flex-direction: column; gap: 8px; }
+  .launch label { color: var(--muted); font-size: 13px; display: flex; gap: 6px; align-items: center; }
+  .launch .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .runs { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); max-height: 60vh; overflow: auto; }
+  .runs li { padding: 10px 14px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .runs li:hover { background: var(--chip); }
+  .runs li.sel { background: var(--chip); box-shadow: inset 3px 0 0 var(--blue); }
+  .runs .id { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--muted); }
+  .runs .tgt { font-weight: 600; }
+  .status { display: inline-block; font-size: 12px; font-weight: 650; padding: 1px 8px; border-radius: 10px; background: var(--chip); }
+  .s-fixed, .s-nothing_to_fix { color: var(--green); }
+  .s-draft { color: var(--amber); }
+  .s-stopped { color: var(--amber); }
+  .s-killed, .s-error { color: var(--red); }
+  .s-running { color: var(--blue); }
+  .detail { padding: 14px; }
+  .detail .head { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; margin-bottom: 6px; }
+  .detail .head h3 { margin: 0; font-size: 18px; }
+  .facts { color: var(--muted); font-size: 13px; display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; }
+  .facts b { color: var(--text); font-weight: 600; }
+  .tools { display: flex; gap: 12px; align-items: center; color: var(--muted); font-size: 13px; margin-bottom: 8px; }
+  .feed { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 6px; max-height: 52vh; overflow: auto; }
+  .feed li { display: grid; grid-template-columns: 78px 170px 1fr; gap: 10px; padding: 5px 10px; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .feed li:last-child { border-bottom: 0; }
+  .feed .t { color: var(--muted); font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+  .feed .ty { font-family: ui-monospace, Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; }
+  .feed .m { overflow-wrap: anywhere; }
+  .feed li.tool { color: var(--gray); }
+  .c-guard { color: var(--red); } .c-warn { color: var(--amber); } .c-gate { color: var(--blue); }
+  .c-llm { color: var(--purple); } .c-good { color: var(--green); } .c-run { font-weight: 650; }
+  .note { margin-top: 14px; }
+  .note pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--chip); border-radius: 6px; padding: 12px; margin: 6px 0 0; font: 12.5px/1.5 ui-monospace, Consolas, monospace; max-height: 40vh; overflow: auto; }
+  .empty { color: var(--muted); padding: 24px 14px; }
+  .live { width: 8px; height: 8px; border-radius: 50%; background: var(--blue); display: inline-block; animation: pulse 1s infinite; }
+  @keyframes pulse { 50% { opacity: .3; } }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>GitPush with CICD Repair Agent</h1>
+    <div class="sub">Live view of every run · reads the audit trail</div>
+  </div>
+  <div class="spacer"></div>
+  <div class="meter" title="Free-model requests used today (UTC day)">
+    <span id="llm-mode">LLM</span>
+    <div class="bar"><div id="llm-bar"></div></div>
+    <span id="llm-count">–</span>
+  </div>
+  <button id="kill" class="kill" title="Stops the running agent immediately and blocks new runs">Stop agent</button>
+</header>
+<div id="banner" class="banner">Kill switch is ON. Running agents stop at once and no new run starts.</div>
+
+<main>
+  <section class="panel">
+    <h2>Start a run</h2>
+    <div class="launch">
+      <div class="row" id="targets"></div>
+      <label><input type="checkbox" id="fake"> use the fake LLM (no requests used)</label>
+    </div>
+    <h2>Runs</h2>
+    <ul class="runs" id="runs"></ul>
+  </section>
+
+  <section class="panel detail" id="detail">
+    <div class="empty">No run selected yet. Start one on the left, or run <code>python -m agent run --local demo-target</code>.</div>
+  </section>
+</main>
+
+<script>
+const H = { "x-dashboard": "1", "content-type": "application/json" };
+let selected = null, source = null, showTools = false, killOn = false;
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;   // untrusted text: never innerHTML
+  return e;
+}
+function time(ts) { return ts ? new Date(ts).toLocaleTimeString() : ""; }
+function category(type) {
+  if (type === "guard.refused" || type === "run.error") return "c-guard";
+  if (type.startsWith("guard.") || type === "diagnose.invalid" || type === "repair.rolled_back" || type.startsWith("llm.retry") || type === "llm.fallback" || type === "llm.cancelled") return "c-warn";
+  if (type.startsWith("gatekeeper.")) return "c-gate";
+  if (type.startsWith("llm.") || type.startsWith("diagnose.")) return "c-llm";
+  if (type === "repair.green" || type.startsWith("publish.")) return "c-good";
+  if (type.startsWith("run.")) return "c-run";
+  return "";
+}
+
+async function refreshStatus() {
+  const s = await (await fetch("/api/status")).json();
+  killOn = s.kill_switch;
+  document.getElementById("banner").classList.toggle("show", killOn);
+  const kill = document.getElementById("kill");
+  kill.textContent = killOn ? "Resume agent" : "Stop agent";
+  kill.classList.toggle("on", killOn);
+  const llm = s.llm;
+  document.getElementById("llm-mode").textContent = llm.mode === "fake" ? "Fake LLM (no key)" : "Free-model requests today";
+  document.getElementById("llm-count").textContent = `${llm.used_today} / ${llm.daily_cap}`;
+  document.getElementById("llm-bar").style.width = Math.min(100, 100 * llm.used_today / llm.daily_cap) + "%";
+  const box = document.getElementById("targets");
+  if (!box.childElementCount) {
+    for (const t of s.launch_targets) {
+      const b = el("button", "", "Run on " + t);
+      b.onclick = () => launch(t);
+      box.appendChild(b);
+    }
+  }
+  for (const b of box.children) b.disabled = s.launch_running || killOn;
+}
+
+async function launch(target) {
+  const r = await fetch("/api/runs", { method: "POST", headers: H, body: JSON.stringify({ target, fake_llm: document.getElementById("fake").checked }) });
+  if (!r.ok) alert((await r.json()).detail || "could not start the run");
+  selected = null;  // jump to the new run when it appears
+  setTimeout(refreshRuns, 800);
+  refreshStatus();
+}
+
+document.getElementById("kill").onclick = async () => {
+  await fetch(killOn ? "/api/resume" : "/api/stop", { method: "POST", headers: H });
+  refreshStatus();
+};
+
+let lastRuns = [];
+async function refreshRuns() {
+  lastRuns = await (await fetch("/api/runs")).json();
+  const list = document.getElementById("runs");
+  list.replaceChildren();
+  if (!lastRuns.length) list.appendChild(el("li", "empty", "No runs yet."));
+  for (const r of lastRuns) {
+    const li = el("li", r.id === selected ? "sel" : "");
+    const top = el("div");
+    top.append(el("span", "tgt", r.target || "?"), " ", el("span", "status s-" + r.status, r.status.replace(/_/g, " ")));
+    li.append(top, el("div", "id", r.id));
+    li.onclick = () => select(r.id);
+    list.appendChild(li);
+  }
+  if (!selected && lastRuns.length) select(lastRuns[0].id);
+  else if (selected) renderHead(lastRuns.find(r => r.id === selected));
+}
+
+function renderHead(run) {
+  if (!run) return;
+  const head = document.getElementById("head");
+  if (!head) return;
+  head.replaceChildren(el("h3", "", run.target || run.id), el("span", "status s-" + run.status, run.status.replace(/_/g, " ")));
+  if (run.status === "running") head.appendChild(el("span", "live"));
+  const facts = document.getElementById("facts");
+  facts.replaceChildren();
+  const fact = (k, v) => { if (v === null || v === undefined || v === "") return; const s = el("span", "", k + ": "); s.appendChild(el("b", "", String(v))); facts.appendChild(s); };
+  fact("Run", run.id); fact("Started", time(run.started)); fact("Finished", time(run.finished));
+  fact("Risk", run.risk === null ? "" : run.risk + "/100"); fact("Branch", run.branch); fact("LLM", run.llm);
+  document.getElementById("reason").textContent = run.reason || "";
+}
+
+function select(id) {
+  selected = id;
+  if (source) source.close();
+  const d = document.getElementById("detail");
+  d.replaceChildren();
+  const head = el("div", "head"); head.id = "head";
+  const facts = el("div", "facts"); facts.id = "facts";
+  const reason = el("div", ""); reason.id = "reason"; reason.style.marginBottom = "10px";
+  const tools = el("div", "tools");
+  const label = el("label"); const cb = el("input"); cb.type = "checkbox"; cb.checked = showTools;
+  cb.onchange = () => { showTools = cb.checked; document.querySelectorAll(".feed li.tool").forEach(li => li.hidden = !showTools); };
+  label.append(cb, " show every git and shell call");
+  tools.append(el("span", "", "Events"), label);
+  const feed = el("ul", "feed"); feed.id = "feed";
+  const note = el("div", "note"); note.id = "note";
+  d.append(head, facts, reason, tools, feed, note);
+  for (const li of document.querySelectorAll(".runs li")) li.classList.toggle("sel", li.querySelector(".id")?.textContent === id);
+  renderHead(lastRuns.find(r => r.id === id));
+  loadNote(id);
+
+  source = new EventSource(`/api/runs/${encodeURIComponent(id)}/stream`);
+  source.onmessage = (e) => {
+    const ev = JSON.parse(e.data);
+    const isTool = ev.type === "tool.call" || ev.type === "tool.result";
+    let msg = ev.msg;
+    if (!msg && isTool) {
+      const d = ev.data || {};
+      msg = ev.type === "tool.call" ? `${d.tool}: ${(d.args || d.argv || []).join(" ")}` : `${d.tool}: exit ${d.exit_code}`;
+    }
+    const li = el("li", isTool ? "tool" : "");
+    li.hidden = isTool && !showTools;
+    li.append(el("span", "t", time(ev.ts)), el("span", "ty " + category(ev.type), ev.type), el("span", "m " + category(ev.type), msg || ""));
+    const atBottom = feed.scrollTop + feed.clientHeight >= feed.scrollHeight - 30;
+    feed.appendChild(li);
+    if (atBottom) feed.scrollTop = feed.scrollHeight;
+  };
+  source.addEventListener("end", () => { source.close(); refreshRuns(); loadNote(id); refreshStatus(); });
+}
+
+async function loadNote(id) {
+  const n = await (await fetch(`/api/runs/${encodeURIComponent(id)}/note`)).json();
+  const box = document.getElementById("note");
+  if (!box || selected !== id) return;
+  box.replaceChildren();
+  if (n.text) box.append(el("h2", "", n.name === "pr.md" ? "Pull request description" : "Stop note"), el("pre", "", n.text));
+}
+
+refreshStatus(); refreshRuns();
+setInterval(refreshStatus, 2000);
+setInterval(refreshRuns, 3000);
+</script>
+</body>
+</html>

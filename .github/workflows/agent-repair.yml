@@ -1,0 +1,61 @@
+# Starts the agent, unattended, whenever "Demo CI" fails on a push.
+#
+# Kill switch: cancel this workflow run (the agent stops at once and pushes nothing).
+# To stop new runs from starting: set the repository variable AGENT_ENABLED=false.
+name: Agent repair
+
+on:
+  workflow_run:
+    workflows: ["Demo CI"]
+    types: [completed]
+
+# Least privilege: push agentic-fix/* branches and open PRs. Nothing else.
+permissions:
+  contents: write
+  pull-requests: write
+  actions: read
+
+concurrency:
+  group: agent-repair-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  repair:
+    # Only failures from pushes to this repo. Never from fork PRs, which would
+    # otherwise run untrusted code with a write token.
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      !startsWith(github.event.workflow_run.head_branch, 'agentic-fix/') &&
+      vars.AGENT_ENABLED != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_branch }}
+          fetch-depth: 2
+
+      - name: Stop if the branch moved on since the failing run
+        run: test "$(git rev-parse HEAD)" = "${{ github.event.workflow_run.head_sha }}"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install -r requirements.txt
+
+      - name: Run the agent
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: python -m agent run --github --subdir demo-target
+
+      - name: Upload the audit trail
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-trace
+          path: runs/
+          if-no-files-found: ignore

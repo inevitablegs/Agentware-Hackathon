@@ -1,0 +1,141 @@
+# AGENT.md: Models, Stack and How the Agent Works
+
+## Models
+
+All model calls go through [OpenRouter](https://openrouter.ai) to free models, in this fallback order:
+
+| Order | Model ID | Why |
+|---|---|---|
+| 1 | `particle-ai/particle-1:free` | Built for coding; supports strict JSON output |
+| 2 | `baidu/ernie-5.5-flash-preview:free` | Strong at coding; supports strict JSON output |
+| 3 | `google/gemma-4-31b-it:free` | From a different provider, so its outages and limits aren't shared with 1 and 2; has a JSON mode |
+
+The order can be changed with `LLM_MODELS` in `.env`.
+
+### How the models did
+
+| Model | Tested | Result |
+|---|---|---|
+| `particle-1` | 4 real runs, 5 requests | Valid JSON every time, correct diagnosis every time. One HTTP 429 (rate limited); the agent retried after 1 second and got the answer |
+| `ernie-5.5-flash-preview` | Not yet | Never reached, because `particle-1` always answered |
+| `gemma-4-31b-it` | Not yet | Never reached |
+
+Without an API key, or with `--fake-llm`, the agent uses a **fake LLM** that returns recorded answers ([tests/fixtures/fake_llm.json](tests/fixtures/fake_llm.json)). It's used for the tests, for development, and for anyone running the demo without a key.
+
+### Settings
+
+| Setting | Value |
+|---|---|
+| Temperature | 0 |
+| Response format | `json_object`; if a model rejects that, one retry without it |
+| Max output tokens | Not set; the model's default applies |
+| Request timeout | 90 seconds, and the kill switch cancels a request mid-flight |
+| Model answers per run | At most 3 (one per repair try) |
+| Requests per run | At most 6, including retries and fallbacks |
+| On HTTP 429 or 5xx | Wait (honouring `Retry-After`, up to 20 s), retry once, then move to the next model |
+| If every model fails | The run stops and writes a stop note |
+
+### Free-tier limits
+
+- 20 requests per minute.
+- 50 requests per UTC day, or 1000 if the account has ever bought $10 of credits.
+- The agent counts its requests per UTC day in `runs/llm_usage.json`, and won't start a run with fewer than 3 requests left.
+
+---
+
+## What the model does, and what it doesn't
+
+**The model has one job:** read the failure and propose a fix as JSON.
+
+```json
+{
+  "root_cause": "one or two sentences",
+  "confidence": 0.0,
+  "edits": [{"path": "src/file.py", "old": "exact text to replace", "new": "replacement"}],
+  "notes": "anything a reviewer should know"
+}
+```
+
+- **Edits, not diffs.** The model returns search-and-replace edits rather than a unified diff, because LLMs often produce diffs that won't apply. Each `old` must match its file exactly once. The agent builds the diff itself.
+- **"Can't fix" is a valid answer.** Empty `edits` with low confidence means "can't fix this safely", and the run stops with a diagnosis only.
+- **It never acts directly.** The model has no tools and runs no commands. Code applies the patch, runs the tests and talks to git, and every step goes through the guards in [SAFETY.md](SAFETY.md).
+- **Untrusted input is wrapped as data.** Logs, test output and source code are passed inside `<data>` blocks. Any `</data>` inside the content is escaped, so the content can't break out of its block.
+- **Output is validated.** An answer that doesn't match the schema is rejected and counts as a failed try.
+
+The prompt is in [agent/prompts/diagnose.md](agent/prompts/diagnose.md).
+
+---
+
+## The agent loop
+
+An orchestrator ([agent/orchestrator.py](agent/orchestrator.py)) runs five small agents in order. Only the Diagnoser uses the LLM.
+
+```
+Pre-flight -> Collector -> flaky check
+  -> try 1..3:  Diagnoser -> Gatekeeper (policy) -> Repairer
+                  green          -> leave the loop
+                  progress       -> keep the edits, diagnose the new failure
+                  no progress    -> roll back, try again
+  -> Gatekeeper (risk score) -> Publisher (commit + PR description, or stop note)
+```
+
+| Step | Agent / module | What happens |
+|---|---|---|
+| Pre-flight | `agent/orchestrator.py`, `agent/control.py` | Kill switch off, HEAD on a branch, no uncommitted changes, at least 3 model requests left today |
+| Collect | Collector, `agent/agents/collector.py` | Runs the tests; gathers failing tests, error, traceback, test output and the last commit's diff. Re-runs once to rule out flakiness |
+| Editable files | Collector | Files in the traceback, the last commit, and the source files a failing test imports. Never test files |
+| Diagnose | Diagnoser, `agent/agents/diagnoser.py` + `agent/llm.py` | One model answer, strict JSON |
+| Policy check | Gatekeeper, `agent/agents/gatekeeper.py` + `agent/guard/patch.py` | Allowed files, test tampering, risky content, size; checked in memory before anything is written |
+| Repair | Repairer, `agent/agents/repairer.py` | Writes the checked edits in a git worktree and re-runs the tests |
+| Risk score | Gatekeeper | 0–100 (factors in SAFETY.md) |
+| Publish | Repairer + Publisher, `agent/agents/publisher.py` | `agentic-fix/*` branch and commit, `pr.md`; or `stop.md` |
+| Audit | `agent/audit.py` | Every step above is recorded as it happens |
+
+---
+
+## Tools the agent uses
+
+| Tool | Used for | Guarded by |
+|---|---|---|
+| git | Read state, worktrees, create the fix branch, commit | `agent/guard/git.py` (allowlist) |
+| pytest | Run the tests | `agent/guard/shell.py` (allowlist, timeout, cancellable) |
+| OpenRouter API | Diagnosis | `agent/llm.py` (request budget, daily cap, retries, cancellable) |
+| GitHub REST API | Push and open PRs (not built yet) | Token scope (SAFETY.md) |
+
+---
+
+## Stack
+
+| Part | Choice |
+|---|---|
+| Language | Python 3.12 |
+| LLM client | `httpx`, calling OpenRouter's OpenAI-compatible API directly |
+| Dashboard | FastAPI + uvicorn, server-sent events, one HTML page with no frontend framework |
+| Tests | pytest (65 tests) |
+| Config | `python-dotenv` |
+
+Dependencies ([requirements.txt](requirements.txt)): `httpx`, `python-dotenv`, `pytest`, `fastapi`, `uvicorn`.
+
+---
+
+## Configuration
+
+Set these in `.env` (see [.env.example](.env.example)):
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `OPENROUTER_API_KEY` | (none: fake LLM) | Real model access |
+| `LLM_MODELS` | the three models above | Comma-separated fallback order |
+| `LLM_DAILY_CAP` | 50 | Free-model requests per UTC day |
+| `LLM_MAX_REQUESTS_PER_RUN` | 6 | Requests per run, including retries |
+| `MAX_TRIES` | 3 | Repair tries per run |
+| `TEST_TIMEOUT_SEC` | 120 | Timeout for one test run |
+| `RUN_TIMEOUT_SEC` | 900 | Time budget for a whole run |
+
+---
+
+## How this was built
+
+The code was written with Claude Code (Claude Opus 5.5) as an AI coding assistant, which the rules allow.
+
+**TODO:** describe what you designed, wrote or reviewed by hand, so you can explain the implementation to judges.

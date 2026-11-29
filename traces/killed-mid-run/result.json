@@ -1,0 +1,8 @@
+{
+  "run_id": "20261128-182940-aa0c",
+  "status": "killed",
+  "reason": "kill switch pressed while a command was running; the command was cancelled",
+  "run_dir": "runs/20261128-182940-aa0c",
+  "branch": "",
+  "risk": null
+}

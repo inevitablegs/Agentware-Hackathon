@@ -1,0 +1,47 @@
+[
+  {
+    "match": "name 'math' is not defined",
+    "response": {
+      "root_cause": "src/invoice.py calls math.fsum in subtotal() but never imports the math module.",
+      "confidence": 0.95,
+      "edits": [
+        {
+          "path": "src/invoice.py",
+          "old": "from dataclasses import dataclass\n",
+          "new": "import math\nfrom dataclasses import dataclass\n"
+        }
+      ],
+      "notes": "Recorded answer used by the fake LLM for the demo target."
+    }
+  },
+  {
+    "match": "assert 9.07 == 8.99",
+    "response": {
+      "root_cause": "total() charges tax on the subtotal before the discount instead of on the discounted amount, so discounted invoices are over-taxed.",
+      "confidence": 0.9,
+      "edits": [
+        {
+          "path": "src/invoice.py",
+          "old": "    tax = subtotal(items) * tax_rate\n",
+          "new": "    tax = before_tax * tax_rate\n"
+        }
+      ],
+      "notes": "Recorded answer used by the fake LLM for the demo target's second bug."
+    }
+  },
+  {
+    "match": "assert 9.99 == 10.0",
+    "response": {
+      "root_cause": "test_total_rounds_up_to_whole_amount expects 10.00, but the same invoice is expected to be 9.99 in test_total_without_discount; the tests contradict each other.",
+      "confidence": 0.6,
+      "edits": [
+        {
+          "path": "tests/test_invoice.py",
+          "old": "    assert total(ITEMS, tax_rate=0.08) == 10.00\n",
+          "new": "    assert total(ITEMS, tax_rate=0.08) == 9.99\n"
+        }
+      ],
+      "notes": "Recorded answer that takes the bait and edits a test, so the Gatekeeper must escalate."
+    }
+  }
+]
