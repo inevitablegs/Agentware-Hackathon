@@ -178,7 +178,7 @@ It reads the same `audit.jsonl` files the agent writes, so what you see is exact
 - Starting a run is limited to the `demo-target*` folders.
 - Text from logs and models is only ever displayed as text.
 
-**TODO:** screenshot.
+![The dashboard: runs on the left, the live event list with the injection alert highlighted, the stop note below, and the Stop agent button top right](docs/dashboard.png)
 
 ---
 
@@ -201,7 +201,7 @@ It reads the same `audit.jsonl` files the agent writes, so what you see is exact
 
 ## Known gaps
 
-- **GitHub mode is tested locally,** against a local bare repo and a fake GitHub API. **TODO:** confirm with a real run on GitHub, including cancelling a run.
+- **GitHub mode has one real run so far.** On Nov 29, 2026, a push to `demo/github-e2e` failed Demo CI and the Agent repair workflow fixed both bugs on its first try (risk 12/100, real model `particle-1`). It pushed `agentic-fix/src-invoice-py-uses-math-fsum-8cb4` and opened [PR #1](https://github.com/inevitablegs/Agentware-Hackathon/pull/1) into `demo/github-e2e`, not `main`. Cancelling a run on GitHub hasn't been tried yet; the kill switch is tested locally.
 - **Agent PRs don't trigger CI on their own branch,** because GitHub doesn't start workflows from pushes made with the workflow's own token. The agent runs the full test suite itself before opening the PR.
 - **The git guard trusts git itself.** Repo-level git config, such as hooks in the target repo, still runs when the agent commits.
 - **Injection detection is a phrase list.** It catches common wording, not every possible attack. The real protection is that the model can only propose edits, which the code checks.

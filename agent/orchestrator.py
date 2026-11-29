@@ -90,6 +90,7 @@ class Run:
             self.github.audit = self.audit
         self.diagnoses: list[Diagnosis] = []
         self.report: FailureReport | None = None
+        self.suspicious: list[str] = []  # instruction-like snippets found in the inputs
 
     # ------------------------------------------------------------------ setup
 
@@ -199,7 +200,10 @@ class Run:
         return result
 
     def _stopped(self, status: str, reason: str) -> RunResult:
-        self.publisher.write_stop(run_id=self.run_id, status=status, reason=reason, report=self.report, diagnoses=self.diagnoses)
+        self.publisher.write_stop(
+            run_id=self.run_id, status=status, reason=reason, report=self.report,
+            diagnoses=self.diagnoses, suspicious=self.suspicious,
+        )
         return RunResult(self.run_id, status, reason, rel(self.run_dir))
 
     def _run(self) -> RunResult:
@@ -218,7 +222,8 @@ class Run:
         self.audit.event("collect.not_flaky", "still failing on a re-run, so not flaky")
 
         editable = self._editable(report, project)
-        suspicious = find_injection([report.log_tail, report.recent_diff, report.error_message])
+        suspicious = self.suspicious
+        suspicious += find_injection([report.log_tail, report.recent_diff, report.error_message])
         history: list[str] = []
         flags: list[str] = []
         current = report

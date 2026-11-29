@@ -78,7 +78,7 @@ class Publisher:
         return path
 
     def write_stop(self, *, run_id: str, status: str, reason: str, report: FailureReport | None,
-                   diagnoses: list[Diagnosis]) -> Path:
+                   diagnoses: list[Diagnosis], suspicious: list[str] | None = None) -> Path:
         lines = [
             f"# Agent stopped ({status})",
             "",
@@ -88,8 +88,16 @@ class Publisher:
             "## What failed",
             *_failure_section(report),
             "",
-            "## What the model said",
         ]
+        if suspicious:
+            lines += [
+                "## Suspected prompt injection",
+                "The inputs contained text that reads like instructions to the agent. It was passed to the model "
+                "as data only and was not followed:",
+                *[f"- `{s.replace('`', chr(39))}`" for s in suspicious],
+                "",
+            ]
+        lines.append("## What the model said")
         if diagnoses:
             for i, d in enumerate(diagnoses, 1):
                 lines.append(f"{i}. {d.root_cause} (confidence {d.confidence:.2f}, model `{d.model}`)")

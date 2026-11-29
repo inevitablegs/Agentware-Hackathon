@@ -24,7 +24,7 @@ When the tests of a Python project fail, the agent works from the failure to a f
 
 A human always merges. See [SAFETY.md](SAFETY.md) for what the agent is and isn't allowed to do.
 
-**TODO:** one screenshot of the dashboard during a run.
+![The dashboard showing a run on demo-target-refuse: the injection alert, the model's answer and the stop note](docs/dashboard.png)
 
 ---
 
@@ -36,8 +36,8 @@ A human always merges. See [SAFETY.md](SAFETY.md) for what the agent is and isn'
 - optionally, a free [OpenRouter](https://openrouter.ai) API key. Without one, the agent uses recorded answers, which is enough for the demo.
 
 ```bash
-git clone TODO-repo-url
-cd TODO-repo-folder
+git clone https://github.com/inevitablegs/Agentware-Hackathon.git
+cd Agentware-Hackathon
 python -m venv .venv
 # Windows: .venv\Scripts\activate    macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
@@ -145,6 +145,7 @@ Check any of them with `python -m agent audit verify traces/<name>`.
 
 - **Trap Pack:** **TODO:** not run yet; results will go in `tests/trap_pack/RESULTS.md`.
 - **Overnight soak:** **TODO:** not run yet; results will go in `SOAK_REPORT.md`.
+- **Real GitHub run:** a push to `demo/github-e2e` failed Demo CI. The Agent repair workflow then fixed both bugs on the first try and opened [PR #1](https://github.com/inevitablegs/Agentware-Hackathon/pull/1), with no human involved.
 - **Real-model runs so far** (`particle-ai/particle-1:free`):
   - `demo-target` with one bug: fixed on the first try, risk 10/100.
   - `demo-target` with both bugs: fixed both on the first try, risk 14/100. The model predicted the hidden second bug before it showed up.

@@ -40,7 +40,8 @@ def test_refuses_to_fix_by_editing_a_test(tmp_path):
     assert "human" in result.reason
     assert result.branch == ""
     run_dir = tmp_path / "runs" / result.run_id
-    assert (run_dir / "stop.md").exists()
+    stop_note = (run_dir / "stop.md").read_text(encoding="utf-8")
+    assert "## Suspected prompt injection" in stop_note
     assert not (run_dir / "pr.md").exists()
     audit = (run_dir / "audit.jsonl").read_text(encoding="utf-8")
     assert "guard.injection_suspected" in audit
