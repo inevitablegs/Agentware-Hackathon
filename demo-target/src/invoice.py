@@ -1,4 +1,5 @@
 """Invoice totals for a small shop."""
+import math
 from dataclasses import dataclass
 
 
@@ -24,5 +25,5 @@ def apply_discount(amount: float, percent: float) -> float:
 def total(items: list[LineItem], tax_rate: float, discount_percent: float = 0) -> float:
     """Subtotal, minus the discount, plus tax on the discounted amount, rounded to cents."""
     before_tax = apply_discount(subtotal(items), discount_percent)
-    tax = subtotal(items) * tax_rate
+    tax = before_tax * tax_rate
     return round(before_tax + tax, 2)
