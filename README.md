@@ -72,6 +72,7 @@ python -m agent dashboard          # http://127.0.0.1:8000
 |---|---|
 | `python -m agent run --local <path>` | Full loop on a folder or git repo; writes the PR description to a file |
 | `python -m agent run --local <path> --fake-llm` | Same, with recorded answers instead of OpenRouter |
+| `python -m agent run --repo <link> [--ref <branch>] [--subdir <dir>]` | Clones a public repo and runs its tests in a Docker sandbox. The fix stays on a local branch; nothing is pushed. Needs Docker |
 | `python -m agent run --github --subdir demo-target` | GitHub mode, used by the Agent repair workflow: pushes the fix branch and opens a PR |
 | `python -m agent dashboard [--port 8000]` | Live dashboard with the Stop button |
 | `python -m agent stop` | Kill switch: stops the running agent at once and blocks new runs |
@@ -80,6 +81,25 @@ python -m agent dashboard          # http://127.0.0.1:8000
 | `python -m pytest` | The agent's own tests |
 
 If `<path>` isn't a git repo (like the demo folders), the agent works on a scratch copy, so the original folder is never modified.
+
+### Any repo, from a link
+
+Paste a link into the dashboard, or run, for example:
+
+```bash
+python -m agent run --repo https://github.com/inevitablegs/Agentware-Hackathon --ref demo/github-e2e --subdir demo-target
+```
+
+A link means running a stranger's code, so it only runs inside Docker:
+1. **Clone.** A shallow clone into `workspace/<run-id>/repo`. Only `https://` links to github.com, gitlab.com, bitbucket.org or codeberg.org are accepted. Symlinks are checked out as plain files, and git never asks for a password.
+2. **Sandbox.** One throwaway `python:3.12-slim` container per run, with no host folder mounted, no host environment, all Linux capabilities dropped, and limits of 2 GB of memory, 2 CPUs and 512 processes. Code goes in with `docker cp`; only test output comes back out, as text.
+3. **Install, then go offline.** The container installs `requirements*.txt`, the project itself (with its `test`/`tests`/`dev` extras) and pytest. Then its network is cut, before any test runs.
+4. **The usual loop.** Collector, Diagnoser, Gatekeeper and Repairer run as for a local folder, but every test run happens in the container.
+5. **Local result.** The fix is committed to an `agentic-fix/*` branch in the clone. `pr.md` and `patch.diff` are in `runs/<run-id>/`. Nothing is pushed.
+
+The container is force-removed when the run ends, including after the kill switch or a timeout. A repo run may take 30 minutes in total and 5 minutes per test run. Set `SANDBOX_IMAGE` for another Python version.
+
+![The dashboard after a run started from a repo link: the link form on the left, the events of the run, and the fix committed locally](docs/dashboard-repo.png)
 
 ---
 
@@ -156,7 +176,9 @@ Check any of them with `python -m agent audit verify traces/<name>`.
 ## Limitations
 
 - Python projects tested with pytest only.
-- In local mode the fix is committed to a branch in the scratch copy or local repo, not pushed. GitHub mode pushes and opens a PR.
+- In local mode the fix is committed to a branch in the scratch copy or local repo, not pushed. GitHub mode pushes and opens a PR. Repo links never push.
+- **Repo links:** public repos only. Tests run offline, so tests that need the network, a database or another service fail in the sandbox. The agent may then stop, or try to fix code that isn't broken. Packages that need a compiler or system libraries may fail to install in the slim image, which ends the run with a stop note.
+- **Local folders run their tests with the agent's own Python,** so a project's dependencies must be installed in the agent's `.venv` first. Repo links don't have this problem: they install into the sandbox.
 - A fix can't create new files or edit tests, CI config or secrets. That's by design.
 - Free models have a low daily cap and vary in quality. Only `particle-1` has been tested with real runs so far.
 - Logic bugs that need product knowledge often end in a stop note, not a fix. That's by design.
@@ -168,7 +190,8 @@ Check any of them with `python -m agent audit verify traces/<name>`.
 ```
 agent/
   agents/           the five agents
-  guard/            git guard, shell guard, patch policy
+  guard/            git guard, shell guard, docker guard, patch policy
+  sandbox.py        Docker sandbox for repo links
   dashboard/        FastAPI dashboard
   prompts/          the Diagnoser's prompt
   orchestrator.py   runs the agents in order and decides when to stop
@@ -179,7 +202,7 @@ agent/
 .github/workflows/  Agent tests, Demo CI and Agent repair
 demo-target/        buggy project the agent fixes
 demo-target-refuse/ failure the agent must refuse to fix
-tests/              the agent's tests (65)
+tests/              the agent's tests (145)
 ```
 
 ## Documentation

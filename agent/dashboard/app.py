@@ -19,6 +19,9 @@ from pydantic import BaseModel
 
 from agent.config import PROJECT_ROOT, Config
 from agent.control import engage, release
+from agent.errors import GuardRefused
+from agent.guard.git import check_ref, check_repo_url
+from agent.guard.patch import normalize_path
 from agent.llm import UsageTracker
 
 STATIC = Path(__file__).resolve().parent / "static"
@@ -71,7 +74,10 @@ def _run_summary(run_dir: Path) -> dict | None:
 
 
 class LaunchRequest(BaseModel):
-    target: str
+    target: str = ""  # one of the demo-target folders, or
+    repo_url: str = ""  # a public repo link (cloned and tested in a Docker sandbox)
+    ref: str = ""
+    subdir: str = ""
     fake_llm: bool = False
 
 
@@ -178,17 +184,30 @@ def create_app(config: Config | None = None) -> FastAPI:
     @app.post("/api/runs")
     def launch(body: LaunchRequest, request: Request):
         require_header(request)
-        if body.target not in launch_targets():
-            raise HTTPException(400, "target must be one of the demo-target folders")
+        if body.repo_url:
+            try:
+                url, ref = check_repo_url(body.repo_url), check_ref(body.ref)
+            except GuardRefused as e:
+                raise HTTPException(400, e.reason) from None
+            subdir = body.subdir.strip().strip("/\\")
+            if subdir and normalize_path(subdir) is None:
+                raise HTTPException(400, "the subfolder must be a path inside the repo")
+            # `--opt=value` form: values can never be read as options of their own
+            extra = [f"--repo={url}"] + ([f"--ref={ref}"] if ref else []) + ([f"--subdir={subdir}"] if subdir else [])
+            label = url
+        elif body.target in launch_targets():
+            extra, label = ["--local", body.target], body.target
+        else:
+            raise HTTPException(400, "give a repo link, or a target that is one of the demo-target folders")
         if active_launch():
             raise HTTPException(409, "a run started from the dashboard is still going")
         if config.stop_file.exists():
             raise HTTPException(409, "the kill switch is on; resume first")
-        argv = [sys.executable, "-m", "agent", "run", "--local", body.target]
+        argv = [sys.executable, "-m", "agent", "run", *extra]
         if body.fake_llm:
             argv.append("--fake-llm")
         state["proc"] = subprocess.Popen(argv, cwd=str(PROJECT_ROOT), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        return {"started": True, "target": body.target}
+        return {"started": True, "target": label}
 
     return app
 

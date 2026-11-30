@@ -44,8 +44,11 @@ def imported_sources(test_path: str, repo: Path) -> list[str]:
     return found
 
 
-def _relative(raw: str, repo: Path) -> str | None:
-    p = Path(raw.strip())
+def _relative(raw: str, repo: Path, container_root: str = "") -> str | None:
+    raw = raw.strip()
+    if container_root and raw.startswith(container_root + "/"):
+        raw = raw[len(container_root) + 1 :]  # a path inside the sandbox container
+    p = Path(raw)
     if not p.is_absolute():
         p = repo / p
     try:
@@ -55,11 +58,11 @@ def _relative(raw: str, repo: Path) -> str | None:
     return relp.as_posix() if (repo / relp).is_file() else None
 
 
-def _frames(text: str, repo: Path) -> list[Frame]:
+def _frames(text: str, repo: Path, container_root: str = "") -> list[Frame]:
     frames, seen = [], set()
     for regex in (FRAME_RE, NATIVE_RE):
         for m in regex.finditer(text):
-            path = _relative(m.group("path"), repo)
+            path = _relative(m.group("path"), repo, container_root)
             if not path:
                 continue
             key = (path, int(m.group("line")))
@@ -86,7 +89,7 @@ def _error(text: str, junit_message: str, exit_code: int) -> tuple[str, str]:
     return ("TestFailure", junit_message[:500]) if junit_message else ("", "")
 
 
-def parse_pytest(exit_code: int, output: str, junit_path: Path, repo: Path) -> FailureReport:
+def parse_pytest(exit_code: int, output: str, junit_path: Path, repo: Path, container_root: str = "") -> FailureReport:
     if exit_code == 0:
         return FailureReport(passed=True, exit_code=0, log_tail=output[-3000:])
     failing, texts, junit_message = [], [], ""
@@ -112,14 +115,15 @@ def parse_pytest(exit_code: int, output: str, junit_path: Path, repo: Path) -> F
         failing_tests=failing or ["<test session>"],
         error_type=error_type,
         error_message=error_message,
-        frames=_frames(text, repo),
+        frames=_frames(text, repo, container_root),
         log_tail=output[-3000:],
     )
 
 
 class Collector:
-    def __init__(self, shell, git, audit, *, timeout: int, run_dir: Path):
+    def __init__(self, shell, git, audit, *, timeout: int, run_dir: Path, sandbox=None):
         self.shell = shell
+        self.sandbox = sandbox  # DockerSandbox for repo links: tests run in a container, not on the host
         self.git = git
         self.audit = audit
         self.timeout = timeout
@@ -130,9 +134,15 @@ class Collector:
         self._count += 1
         self.run_dir.mkdir(parents=True, exist_ok=True)
         junit = self.run_dir / f"junit-{self._count}.xml"
-        argv = [sys.executable, "-m", "pytest", "-q", "--tb=short", "-p", "no:cacheprovider", f"--junitxml={junit}"]
-        code, out, err = self.shell.run(argv, cwd=repo, timeout=self.timeout)
-        report = parse_pytest(code, out + "\n" + err, junit, Path(repo))
+        if self.sandbox is not None:
+            code, out, err, junit_text = self.sandbox.run_tests(repo, self._count, self.timeout)
+            if junit_text:
+                junit.write_text(junit_text, encoding="utf-8")
+            report = parse_pytest(code, out + "\n" + err, junit, Path(repo), self.sandbox.root)
+        else:
+            argv = [sys.executable, "-m", "pytest", "-q", "--tb=short", "-p", "no:cacheprovider", f"--junitxml={junit}"]
+            code, out, err = self.shell.run(argv, cwd=repo, timeout=self.timeout)
+            report = parse_pytest(code, out + "\n" + err, junit, Path(repo))
         self.audit.event(
             "collect.tests",
             f"{label}: {report.summary()}",

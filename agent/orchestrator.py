@@ -32,6 +32,7 @@ from agent.guard.patch import is_test_file, normalize_path
 from agent.guard.shell import ShellGuard
 from agent.llm import FakeLLM, OpenRouterLLM, UsageTracker
 from agent.models import Diagnosis, FailureReport, RunResult
+from agent.sandbox import DockerSandbox
 
 MAX_CONTEXT_FILES = 6
 MAX_FILE_CHARS = 20_000
@@ -67,11 +68,14 @@ def github_run_url() -> str:
 
 
 class Run:
-    def __init__(self, target: Path, config: Config, *, subdir: str = "", github=None):
+    def __init__(self, target: Path, config: Config, *, subdir: str = "", github=None, repo_url: str = "", ref: str = ""):
         self.target = Path(target)
         self.config = config
         self.subdir = subdir.strip().strip("/\\")
         self.github = github  # GitHubClient in GitHub mode, else None
+        self.repo_url = repo_url  # repo-link mode: clone this, run its tests in a Docker sandbox
+        self.ref = ref
+        self.label = repo_url + (f" ({ref})" if ref else "") if repo_url else rel(self.target)
         self.base_branch = ""
         self.run_id = new_run_id()
         self.run_dir = config.runs_dir / self.run_id
@@ -80,7 +84,13 @@ class Run:
         self.control = Control(config.stop_file, config.run_timeout)
         self.shell = ShellGuard(self.audit, self.control)
         self.git = GitGuard(self.audit, self.control, config.workspace_dir)
-        self.collector = Collector(self.shell, self.git, self.audit, timeout=config.test_timeout, run_dir=self.run_dir)
+        self.sandbox = (
+            DockerSandbox(self.run_id, self.audit, self.control, image=config.sandbox_image,
+                          workspace=config.workspace_dir, install_timeout=config.install_timeout)
+            if repo_url else None
+        )
+        self.collector = Collector(self.shell, self.git, self.audit, timeout=config.test_timeout, run_dir=self.run_dir,
+                                   sandbox=self.sandbox)
         self.repairer = Repairer(self.git, self.collector, self.audit, self.run_ws)
         self.gatekeeper = Gatekeeper(self.audit, config.max_changed_lines)
         self.publisher = Publisher(self.audit, self.run_dir, run_url=github_run_url() if github is not None else "")
@@ -111,15 +121,24 @@ class Run:
         )
         return llm, "OpenRouter: " + ", ".join(cfg.llm_models), usage
 
+    def _check_subdir(self, root: Path) -> None:
+        if self.subdir:
+            sub = normalize_path(self.subdir)
+            if sub is None or not (root / sub).is_dir() or (root / sub).is_symlink():
+                raise AgentStop(f"project folder '{self.subdir}' not found inside {self.label if self.repo_url else rel(root)}")
+            self.subdir = sub
+
     def _prepare_repo(self) -> Path:
+        if self.repo_url:
+            repo = self.run_ws / "repo"
+            self.audit.event("run.clone", f"cloning {self.label} (shallow, no symlinks)", url=self.repo_url, ref=self.ref)
+            self.git.clone(self.repo_url, repo, self.ref)
+            self._check_subdir(repo)
+            return repo
         target = self.target.resolve()
         if not target.is_dir():
             raise AgentStop(f"{target} is not a folder")
-        if self.subdir:
-            sub = normalize_path(self.subdir)
-            if sub is None or not (target / sub).is_dir():
-                raise AgentStop(f"project folder '{self.subdir}' not found inside {rel(target)}")
-            self.subdir = sub
+        self._check_subdir(target)
         if (target / ".git").exists():
             self.audit.event("run.repo", f"working on the git repo at {rel(target)}")
             return target
@@ -168,7 +187,7 @@ class Run:
         files = {}
         for path in ordered[:MAX_CONTEXT_FILES]:
             full = root / path
-            if full.is_file():
+            if full.is_file() and not full.is_symlink() and full.resolve().is_relative_to(root.resolve()):
                 files[path] = (full.read_text(encoding="utf-8", errors="replace")[:MAX_FILE_CHARS], path in editable)
         return files
 
@@ -177,8 +196,8 @@ class Run:
     def execute(self) -> RunResult:
         self.audit.event(
             "run.started",
-            f"run {self.run_id} on {rel(self.target)} ({self.llm_label})",
-            target=rel(self.target),
+            f"run {self.run_id} on {self.label} ({self.llm_label})",
+            target=self.label,
             llm=self.llm_label,
             max_tries=self.config.max_tries,
         )
@@ -194,6 +213,8 @@ class Run:
             self.audit.event("run.error", f"unexpected error: {e!r}", traceback=traceback.format_exc())
             result = RunResult(self.run_id, "error", f"unexpected error: {e!r}", rel(self.run_dir))
         finally:
+            if self.sandbox is not None:
+                self.sandbox.stop()
             self.repairer.cleanup()
         self.audit.event("run.finished", f"{result.status}: {result.reason}", result=asdict(result))
         (self.run_dir / "result.json").write_text(json.dumps(asdict(result), indent=2), encoding="utf-8")
@@ -209,9 +230,14 @@ class Run:
     def _run(self) -> RunResult:
         cfg = self.config
         self.control.check()
+        if self.sandbox is not None:
+            self.sandbox.check_available()
         repo = self._prepare_repo()
         self._preflight(repo)
         project = self.repairer.setup(repo, self.subdir)
+        if self.sandbox is not None:
+            self.sandbox.start(project)
+            self.sandbox.install(project)
 
         report = self.collector.collect(project)
         self.report = report
@@ -291,7 +317,8 @@ class Run:
         status = "fixed" if verdict.decision == "ready" else "draft"
 
         if self.github is None:
-            return RunResult(self.run_id, status, f"tests pass; fix committed on {branch}", rel(self.run_dir), branch, verdict.risk)
+            where = f" in {rel(repo)} (not pushed)" if self.repo_url else ""
+            return RunResult(self.run_id, status, f"tests pass; fix committed on {branch}{where}", rel(self.run_dir), branch, verdict.risk)
 
         self.control.check()
         self.repairer.push(branch)
@@ -307,6 +334,11 @@ class Run:
 
 def run_local(target: Path, config: Config, *, subdir: str = "") -> RunResult:
     return Run(target, config, subdir=subdir).execute()
+
+
+def run_repo(url: str, config: Config, *, ref: str = "", subdir: str = "") -> RunResult:
+    """Clone a public repo, run its tests in a Docker sandbox and repair it. The fix stays local."""
+    return Run(config.workspace_dir, config, subdir=subdir, repo_url=url, ref=ref).execute()
 
 
 def run_github(repo: Path, config: Config, github, *, subdir: str = "") -> RunResult:

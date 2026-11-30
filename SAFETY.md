@@ -58,14 +58,16 @@ Everything else is off. In code, the GitHub client ([agent/github.py](agent/gith
 - only if the repository variable `AGENT_ENABLED` isn't `false`.
 - only if the branch hasn't moved since the failing run.
 
-**Second layer:** branch protection on `main` (no direct pushes, PR review required), so even a bug in the guard can't push there.
+**Optional second layer:** branch protection on `main` (require a PR) means even a bug in the git guard couldn't push there. It isn't turned on in this repo, so today the git guard is the only thing that stops a push to `main`. [tests/test_guard_git.py](tests/test_guard_git.py) tests that it refuses one.
 
 ### What the agent can run
 
 | Category | Allowed | Refused |
 |---|---|---|
 | git | `status`, `diff`, `log`, `show`, `rev-parse`, `rev-list`, `symbolic-ref`, `ls-files`, `add <explicit files>`, `commit -m`, `switch -c agentic-fix/*`, `push origin agentic-fix/*`, `worktree add/remove` inside the workspace folder | Push to any other branch, any force push (including `+branch` refspecs), `reset`, `clean`, `branch`, `checkout`, `rebase`, `merge`, `commit --amend`/`--no-verify`/`-a`, `add -A`/`.`/wildcards, `diff --output`, git options before the subcommand, anything not on the list |
+| git clone (repo links) | Exactly `clone --depth 2 --no-tags --single-branch [--branch <name>] --config core.symlinks=false --config credential.helper= -- <link> <new folder in the workspace>`, for `https://` links to github.com, gitlab.com, bitbucket.org or codeberg.org | Any other option (`--upload-pack`, `--recurse-submodules`, ...), `ssh`/`file://`/`ext::` links, credentials in the link, other hosts, a target outside the workspace or one that already exists, branch names starting with `-` |
 | Shell | `<the agent's own Python> -m pytest`, with a timeout | Everything else |
+| Docker (repo links) | `version`; `run -d` of the run's own container (`agentware-<run-id>`) from the configured image, with `--cap-drop ALL`, `no-new-privileges`, memory/CPU/process limits and a fixed set of harmless environment variables; `cp <workspace folder>/. <container>:/src`; `exec` of `pip install` (requirement files and the project under `/src`), `pytest` with the agent's options, or `cat` of its JUnit report; `network disconnect`; `rm -f` | Mounts (`-v`, `--mount`), `--privileged`, `--cap-add`, `--network host`, ports, devices, any other image or container, `-e NAME` without a value (it would copy the host's value), copying out of the container, `exec` of a shell or any other command, `network connect`, anything not on the list |
 | Files a fix may change | Files in the failing traceback, files changed in the last commit, and source files a failing test imports | Test files and test setup (escalated to a human); `.git/`, `.github/`, CI config, `.env*`, key files (refused); files that don't exist yet (refused) |
 | Merging | Never | Merging is always a human action |
 
@@ -83,12 +85,18 @@ Agent commits use their own identity (`GitPush Agent <agent@gitpush.invalid>`), 
   - The text to replace must appear exactly once, and the file must be UTF-8.
   - Changes of more than 40 lines → refused.
 - **Shell guard** ([agent/guard/shell.py](agent/guard/shell.py)): allowlist, timeout, and the kill switch cancels a running command.
+- **Docker guard and sandbox** ([agent/guard/docker.py](agent/guard/docker.py), [agent/sandbox.py](agent/sandbox.py)): a linked repo's code (its install scripts, `conftest.py` and tests) only ever runs in a container:
+  - **No host folder is mounted.** A mounted worktree would let a malicious test plant a `.git` file that makes the host's git run its code. Code goes in with `docker cp`; only text comes out.
+  - **No network while tests run.** It's cut after dependencies are installed, and the container never gets the host's environment, so there's no API key inside to steal.
+  - **Always removed:** `docker rm -f` runs when the run ends, also after the kill switch, a timeout or a crash. It isn't cancellable, so the kill switch can't skip it.
+  - **Files the model sees must be real files inside the repo.** Symlinks are checked out as plain files, and the agent skips anything that resolves outside the project.
 - **Repairs happen in a separate git worktree.** The original checkout is never modified. A folder that isn't a git repo is copied to a scratch repo first.
 
 Tests that prove the guards refuse what they should:
 - [tests/test_guard_git.py](tests/test_guard_git.py): 27 dangerous git commands refused, 12 needed ones allowed.
 - [tests/test_patch_policy.py](tests/test_patch_policy.py): test edits, CI config, `.env`, path escapes, files outside the traceback, ambiguous matches, skips, network code and oversized changes.
 - [tests/test_run_fake_llm.py](tests/test_run_fake_llm.py): a model answer that edits a test is escalated, and no PR is written.
+- [tests/test_repo_mode.py](tests/test_repo_mode.py): 13 bad links refused (`file://`, `ext::`, credentials, other hosts), 7 bad clone commands and 25 dangerous docker commands refused (mounts, `--privileged`, host network, passing the API key, other images, shells, copying out). With `AGENTWARE_DOCKER_TESTS=1`, an end-to-end run clones this repo and fixes it in the sandbox.
 
 ---
 

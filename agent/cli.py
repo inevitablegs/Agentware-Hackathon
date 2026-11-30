@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import argparse
 import os
+import sys
 from pathlib import Path
 
 from agent.audit import verify
 from agent.config import Config
 from agent.control import engage, release
 
+REPO_RUN_TIMEOUT = 1800
+REPO_TEST_TIMEOUT = 300
 EXIT_CODES = {"fixed": 0, "draft": 0, "nothing_to_fix": 0, "stopped": 2, "killed": 3, "error": 1}
 
 
@@ -31,11 +34,19 @@ def _write_step_summary(result, config: Config) -> None:
 
 
 def _cmd_run(args, config: Config) -> int:
-    from agent.orchestrator import run_github, run_local
+    from agent.orchestrator import run_github, run_local, run_repo
 
     if args.max_tries:
         config.max_tries = args.max_tries
-    if args.github:
+    if args.ref and not args.repo:
+        print("Error: --ref only works with --repo")
+        return 1
+    if args.repo:
+        # cloning, pulling the image and installing dependencies take longer than a local run
+        config.run_timeout = max(config.run_timeout, REPO_RUN_TIMEOUT)
+        config.test_timeout = max(config.test_timeout, REPO_TEST_TIMEOUT)
+        result = run_repo(args.repo, config, ref=args.ref or "", subdir=args.subdir or "")
+    elif args.github:
         from agent.github import GitHubClient
 
         try:
@@ -83,9 +94,13 @@ def main(argv: list[str] | None = None) -> int:
     p_run = sub.add_parser("run", help="run the repair loop once")
     where = p_run.add_mutually_exclusive_group(required=True)
     where.add_argument("--local", metavar="PATH", help="folder or git repo with failing tests")
+    where.add_argument("--repo", metavar="URL",
+                       help="public repo link (https://github.com/owner/repo): clone it, run its tests in a "
+                            "Docker sandbox, keep the fix local")
     where.add_argument("--github", action="store_true",
                        help="GitHub mode: the current checkout; pushes the fix branch and opens a PR "
                             "(needs GITHUB_TOKEN and GITHUB_REPOSITORY)")
+    p_run.add_argument("--ref", metavar="BRANCH", help="with --repo: the branch to clone (default: the repo's default branch)")
     p_run.add_argument("--subdir", metavar="DIR", help="the Python project lives in this folder of the repo")
     p_run.add_argument("--fake-llm", action="store_true", help="use recorded answers instead of OpenRouter")
     p_run.add_argument("--max-tries", type=int, help="repair tries (default 3)")
@@ -102,6 +117,10 @@ def main(argv: list[str] | None = None) -> int:
     p_verify.add_argument("run", help="run id, run folder or path to audit.jsonl")
 
     args = parser.parse_args(argv)
+    for stream in (sys.stdout, sys.stderr):
+        # Windows consoles default to cp1252; text from logs and models can contain anything
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
     config = Config.load(fake=getattr(args, "fake_llm", False))
 
     if args.command == "run":

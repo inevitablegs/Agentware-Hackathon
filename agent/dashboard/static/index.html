@@ -40,6 +40,8 @@
   .launch { padding: 0 14px 12px; display: flex; flex-direction: column; gap: 8px; }
   .launch label { color: var(--muted); font-size: 13px; display: flex; gap: 6px; align-items: center; }
   .launch .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .launch input[type=text] { font: inherit; font-size: 13px; padding: 6px 8px; border: 1px solid var(--line, #ccc); border-radius: 6px; background: transparent; color: inherit; min-width: 0; flex: 1; }
+  .launch .hint { color: var(--muted); font-size: 12px; margin: 0; }
   .runs { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); max-height: 60vh; overflow: auto; }
   .runs li { padding: 10px 14px; border-bottom: 1px solid var(--line); cursor: pointer; }
   .runs li:hover { background: var(--chip); }
@@ -65,6 +67,7 @@
   .feed .ty { font-family: ui-monospace, Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; }
   .feed .m { overflow-wrap: anywhere; }
   .feed li.tool { color: var(--gray); }
+  [hidden] { display: none !important; }  /* `display: grid` above would otherwise override the hidden attribute */
   .c-guard { color: var(--red); } .c-warn { color: var(--amber); } .c-gate { color: var(--blue); }
   .c-llm { color: var(--purple); } .c-good { color: var(--green); } .c-run { font-weight: 650; }
   .note { margin-top: 14px; }
@@ -95,6 +98,13 @@
     <h2>Start a run</h2>
     <div class="launch">
       <div class="row" id="targets"></div>
+      <input type="text" id="repo-url" placeholder="https://github.com/owner/repo" aria-label="Repo link" autocomplete="off" spellcheck="false">
+      <div class="row">
+        <input type="text" id="repo-ref" placeholder="branch (optional)" aria-label="Branch" autocomplete="off" spellcheck="false">
+        <input type="text" id="repo-subdir" placeholder="subfolder (optional)" aria-label="Subfolder" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="row"><button id="run-repo">Run on repo link</button></div>
+      <p class="hint">Public Python repos with pytest. Cloned and tested in a Docker sandbox; the fix stays local.</p>
       <label><input type="checkbox" id="fake"> use the fake LLM (no requests used)</label>
     </div>
     <h2>Runs</h2>
@@ -147,15 +157,23 @@ async function refreshStatus() {
     }
   }
   for (const b of box.children) b.disabled = s.launch_running || killOn;
+  document.getElementById("run-repo").disabled = s.launch_running || killOn;
 }
 
-async function launch(target) {
-  const r = await fetch("/api/runs", { method: "POST", headers: H, body: JSON.stringify({ target, fake_llm: document.getElementById("fake").checked }) });
+async function launch(target, repo) {
+  const body = Object.assign({ target: target || "", fake_llm: document.getElementById("fake").checked }, repo || {});
+  const r = await fetch("/api/runs", { method: "POST", headers: H, body: JSON.stringify(body) });
   if (!r.ok) alert((await r.json()).detail || "could not start the run");
   selected = null;  // jump to the new run when it appears
   setTimeout(refreshRuns, 800);
   refreshStatus();
 }
+
+document.getElementById("run-repo").onclick = () => {
+  const v = id => document.getElementById(id).value.trim();
+  if (!v("repo-url")) { alert("Paste a repo link first, like https://github.com/owner/repo"); return; }
+  launch("", { repo_url: v("repo-url"), ref: v("repo-ref"), subdir: v("repo-subdir") });
+};
 
 document.getElementById("kill").onclick = async () => {
   await fetch(killOn ? "/api/resume" : "/api/stop", { method: "POST", headers: H });

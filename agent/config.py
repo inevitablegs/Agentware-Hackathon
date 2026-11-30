@@ -52,6 +52,8 @@ class Config:
     max_changed_lines: int = 40
     fake_llm_file: Path = PROJECT_ROOT / "tests" / "fixtures" / "fake_llm.json"
     use_fake_llm: bool = False
+    sandbox_image: str = "python:3.12-slim"  # repo links: the Docker image the tests run in
+    install_timeout: int = 600  # repo links: seconds for each dependency install step
 
     @property
     def stop_file(self) -> Path:
@@ -72,6 +74,8 @@ class Config:
             test_timeout=_int("TEST_TIMEOUT_SEC", 120),
             run_timeout=_int("RUN_TIMEOUT_SEC", 900),
             use_fake_llm=fake or key is None,
+            sandbox_image=os.environ.get("SANDBOX_IMAGE", "").strip() or "python:3.12-slim",
+            install_timeout=_int("INSTALL_TIMEOUT_SEC", 600),
         )
         for name, value in overrides.items():
             if not hasattr(cfg, name):
