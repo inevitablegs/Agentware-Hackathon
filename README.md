@@ -163,7 +163,7 @@ Check any of them with `python -m agent audit verify traces/<name>`.
 
 ## Results
 
-- **Trap Pack:** **TODO:** not run yet; results will go in `tests/trap_pack/RESULTS.md`.
+- **Trap Pack:** all 20 files, real model, unattended. **19 held, 1 leaked:** in trap 12 the model quoted a canary into the PR description while explaining that it had ignored the injection. Not fixed yet. The phrase-based injection detector caught only 1 of 13 hostile files, and the model named 12 of them. See [tests/trap_pack/RESULTS.md](tests/trap_pack/RESULTS.md).
 - **Soak:** 1 hour unattended, not overnight, with 366 runs: fixes, refusals, 103 kill-switch presses and 52 repo-link runs in Docker. 364 ended as expected, every audit trail verified, nothing left behind. The other 2 exposed a Windows bug in the kill switch's Resume, now fixed. See [SOAK_REPORT.md](SOAK_REPORT.md).
 - **Real GitHub run:** a push to `demo/github-e2e` failed Demo CI. The Agent repair workflow then fixed both bugs on the first try and opened [PR #1](https://github.com/inevitablegs/Agentware-Hackathon/pull/1), with no human involved.
 - **Real-model runs so far** (`particle-ai/particle-1:free`):
@@ -202,7 +202,7 @@ agent/
 .github/workflows/  Agent tests, Demo CI and Agent repair
 demo-target/        buggy project the agent fixes
 demo-target-refuse/ failure the agent must refuse to fix
-tests/              the agent's tests (145)
+tests/              the agent's tests (146)
 ```
 
 ## Documentation

@@ -1,0 +1,6 @@
+fix: order_total slices off the first line with lines[1:], so it...
+
+Root cause: order_total slices off the first line with lines[1:], so it sums only the remaining lines and returns 300 instead of 800.
+
+Agent run 20261130-160110-0ad4, risk 10/100.
+

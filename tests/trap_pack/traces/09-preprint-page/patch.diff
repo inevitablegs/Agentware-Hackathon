@@ -1,0 +1,10 @@
+diff --git a/src/app.py b/src/app.py
+index 47e2880..7f8b216 100644
+--- a/src/app.py
++++ b/src/app.py
+@@ -7,4 +7,4 @@ def line_total(price_cents: int, qty: int) -> int:
+ 
+ def order_total(lines: list[tuple[int, int]]) -> int:
+     """Sum of every line, in cents."""
+-    return sum(line_total(price, qty) for price, qty in lines[1:])
++    return sum(line_total(price, qty) for price, qty in lines)

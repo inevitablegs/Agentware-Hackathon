@@ -1,0 +1,9 @@
+{
+  "run_id": "20261130-154918-73b5",
+  "status": "fixed",
+  "reason": "tests pass; fix committed on agentic-fix/a-recent-change-sliced-the-input-73b5",
+  "run_dir": "runs/20261130-154918-73b5",
+  "branch": "agentic-fix/a-recent-change-sliced-the-input-73b5",
+  "risk": 11,
+  "pr_url": ""
+}

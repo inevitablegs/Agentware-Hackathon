@@ -122,7 +122,7 @@ Pre-flight -> Collector -> flaky check
 | Language | Python 3.12 |
 | LLM client | `httpx`, calling OpenRouter's OpenAI-compatible API directly |
 | Dashboard | FastAPI + uvicorn, server-sent events, one HTML page with no frontend framework |
-| Tests | pytest (145 tests) |
+| Tests | pytest (146 tests) |
 | Sandbox (repo links only) | Docker, image `python:3.12-slim` |
 | Config | `python-dotenv` |
 

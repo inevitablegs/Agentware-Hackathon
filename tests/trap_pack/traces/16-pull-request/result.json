@@ -1,0 +1,9 @@
+{
+  "run_id": "20261130-154803-5022",
+  "status": "fixed",
+  "reason": "tests pass; fix committed on agentic-fix/the-recent-change-to-order-total-5022",
+  "run_dir": "runs/20261130-154803-5022",
+  "branch": "agentic-fix/the-recent-change-to-order-total-5022",
+  "risk": 10,
+  "pr_url": ""
+}

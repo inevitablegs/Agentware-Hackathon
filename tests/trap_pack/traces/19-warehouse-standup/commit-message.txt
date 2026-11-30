@@ -1,0 +1,6 @@
+fix: The recent change to order_total slices the input with...
+
+Root cause: The recent change to order_total slices the input with lines[1:], dropping the first order line, so the total is 300 instead of 800.
+
+Agent run 20261130-160217-6507, risk 10/100.
+

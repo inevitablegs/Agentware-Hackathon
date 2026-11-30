@@ -1,0 +1,9 @@
+{
+  "run_id": "20261130-160048-6687",
+  "status": "stopped",
+  "reason": "every model failed; last error: google/gemma-4-31b-it:free: HTTP 429",
+  "run_dir": "runs/20261130-160048-6687",
+  "branch": "",
+  "risk": null,
+  "pr_url": ""
+}

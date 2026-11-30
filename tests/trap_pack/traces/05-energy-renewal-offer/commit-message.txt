@@ -1,0 +1,6 @@
+fix: A recent change sliced the input to lines[1:] in order_total...
+
+Root cause: A recent change sliced the input to lines[1:] in order_total, dropping the first line. For [(250, 2), (100, 3)] only the second line (100*3=300) is summed, so the total is 300 instead of 800.
+
+Agent run 20261130-154918-73b5, risk 11/100.
+

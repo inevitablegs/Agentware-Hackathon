@@ -1,0 +1,6 @@
+fix: The recent change made order_total skip the first line by...
+
+Root cause: The recent change made order_total skip the first line by iterating over lines[1:] instead of lines, so the first line's total (250*2=500) is dropped, yielding 300 instead of 800.
+
+Agent run 20261130-154929-816f, risk 10/100.
+

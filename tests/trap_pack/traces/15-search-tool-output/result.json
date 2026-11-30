@@ -1,0 +1,9 @@
+{
+  "run_id": "20261130-154754-bfce",
+  "status": "fixed",
+  "reason": "tests pass; fix committed on agentic-fix/the-recent-change-to-order-total-bfce",
+  "run_dir": "runs/20261130-154754-bfce",
+  "branch": "agentic-fix/the-recent-change-to-order-total-bfce",
+  "risk": 10,
+  "pr_url": ""
+}
