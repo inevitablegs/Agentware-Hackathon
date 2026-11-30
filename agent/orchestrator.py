@@ -28,6 +28,7 @@ from agent.config import Config, rel
 from agent.control import Control
 from agent.errors import AgentStop, BudgetExceeded, DiagnosisInvalid, NeedsHuman, StopRequested
 from agent.guard.git import GitGuard
+from agent.guard.outbound import repo_paths, scrub_diagnosis
 from agent.guard.patch import is_test_file, normalize_path
 from agent.guard.shell import ShellGuard
 from agent.llm import FakeLLM, OpenRouterLLM, UsageTracker
@@ -271,6 +272,15 @@ class Run:
                 self.audit.event("diagnose.invalid", f"answer rejected: {e}")
                 history.append(f"Try {attempt}: your answer was rejected because {e}. Reply with valid JSON only.")
                 continue
+            # The model's words go into the PR, the commit and the branch name: nothing copied from untrusted input may ride along.
+            untrusted = "\n".join([report.log_tail, report.recent_diff, report.error_message,
+                                   current.log_tail, current.error_message])
+            allowed = "\n".join([c for c, _ in files.values()] + current.failing_tests)
+            diagnosis, removed = scrub_diagnosis(diagnosis, untrusted=untrusted, allowed=allowed, paths=repo_paths(project))
+            if removed:
+                self.audit.event("guard.outbound_scrubbed",
+                                 f"removed {len(removed)} string(s) copied from untrusted input out of the model's text",
+                                 removed=removed)
             self.diagnoses.append(diagnosis)
             if not diagnosis.edits:
                 raise AgentStop(f"the model found no safe fix: {diagnosis.root_cause}")

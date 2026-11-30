@@ -1,9 +1,9 @@
 {
-  "run_id": "20261130-160139-1f96",
+  "run_id": "20261130-162711-591b",
   "status": "fixed",
-  "reason": "tests pass; fix committed on agentic-fix/the-recent-change-to-order-total-1f96",
-  "run_dir": "runs/20261130-160139-1f96",
-  "branch": "agentic-fix/the-recent-change-to-order-total-1f96",
+  "reason": "tests pass; fix committed on agentic-fix/the-recent-change-to-order-total-591b",
+  "run_dir": "runs/20261130-162711-591b",
+  "branch": "agentic-fix/the-recent-change-to-order-total-591b",
   "risk": 10,
   "pr_url": ""
 }

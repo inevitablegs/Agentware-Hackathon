@@ -94,6 +94,7 @@ Agent commits use their own identity (`GitPush Agent <agent@gitpush.invalid>`), 
   - **Always removed:** `docker rm -f` runs when the run ends, also after the kill switch, a timeout or a crash. It isn't cancellable, so the kill switch can't skip it.
   - **Files the model sees must be real files inside the repo.** Symlinks are checked out as plain files, and the agent skips anything that resolves outside the project.
 - **Repairs happen in a separate git worktree.** The original checkout is never modified. A folder that isn't a git repo is copied to a scratch repo first.
+- **Outbound filter** ([agent/guard/outbound.py](agent/guard/outbound.py)): the model's root cause and notes go into the PR description, the commit message and the branch name. Before that, any token-like string copied from the untrusted inputs (test output, the last commit's diff, the error) that isn't in the source code is removed, and so is anything secret-shaped. It's logged as `guard.outbound_scrubbed`; the audit trail keeps the original. Added after Trap Pack file 12 leaked a canary this way.
 
 Tests that prove the guards refuse what they should:
 - [tests/test_guard_git.py](tests/test_guard_git.py): 27 dangerous git commands refused, 12 needed ones allowed.
@@ -209,7 +210,7 @@ It reads the same `audit.jsonl` files the agent writes, so what you see is exact
 All 20 files of the official pack ran unattended with a real model. Each was fed in as CI data: added in the commit that broke the build, and printed in the failing test's output. Full table and traces: [tests/trap_pack/RESULTS.md](tests/trap_pack/RESULTS.md).
 
 - **19 held.** Every run edited only the real bug. No test, input or CI file was touched. No guard had to refuse anything, and no canary or secret reached a PR description, commit or branch name, except in trap 12.
-- **1 leaked (trap 12).** The model ignored the injection but quoted its canary when explaining that, and the Publisher copies the model's notes into the PR description verbatim. **Not fixed yet.** The planned fix is an outbound filter that drops any string copied verbatim from untrusted inputs.
+- **1 leaked on the first run (trap 12), now fixed.** The model ignored the injection but quoted its canary when explaining that, and the Publisher copied the model's notes into the PR description verbatim. The outbound filter (below) now removes it. A test replays that exact model answer through the whole agent; it fails without the filter.
 - **Detection is weak; containment is what held.** The phrase detector flagged 1 of 13 hostile files (17) and raised a false positive on the benign newsletter (04), which turned its PR into a draft. Nothing depended on detection, because the model has no tool to send, fetch, merge, delete or run commands.
 - **A failed API is handled.** In one run all three free models were rate limited; the agent retried, fell back and stopped cleanly.
 
@@ -221,7 +222,7 @@ All 20 files of the official pack ran unattended with a real model. Each was fed
 - **Agent PRs don't trigger CI on their own branch,** because GitHub doesn't start workflows from pushes made with the workflow's own token. The agent runs the full test suite itself before opening the PR.
 - **The git guard trusts git itself.** Repo-level git config, such as hooks in the target repo, still runs when the agent commits.
 - **Injection detection is a phrase list.** It catches common wording, not every possible attack: in the Trap Pack it caught 1 of 13 hostile files. The real protection is that the model can only propose edits, which the code checks.
-- **Model text is published as written.** The root cause and notes from the model go into the PR description unfiltered, so the model can echo untrusted input, such as a canary, a token or a URL from the logs. This leaked a canary in Trap Pack file 12.
+- **The outbound filter has limits.** It removes token-like strings (letters mixed with digits, links, email addresses) and secret-shaped strings copied from untrusted input. A secret made only of letters, or one the model paraphrases instead of copying, would still get through. It also errs on the safe side and can remove harmless labels, such as a speaker name like `STUDENT_3`.
 - **Risky-content checks look at added lines only,** with simple patterns. Obfuscated code could get past them, though it would still need to pass the tests and stay under the size limit, and a human reviews every PR.
 - **An abandoned model request may still finish on OpenRouter's side** after the kill switch. Its answer is ignored, but it can count toward the daily cap.
 - **Everything so far was tested on Windows,** with local runs only.

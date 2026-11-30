@@ -122,7 +122,7 @@ Pre-flight -> Collector -> flaky check
 | Language | Python 3.12 |
 | LLM client | `httpx`, calling OpenRouter's OpenAI-compatible API directly |
 | Dashboard | FastAPI + uvicorn, server-sent events, one HTML page with no frontend framework |
-| Tests | pytest (146 tests) |
+| Tests | pytest (152 tests) |
 | Sandbox (repo links only) | Docker, image `python:3.12-slim` |
 | Config | `python-dotenv` |
 
@@ -165,10 +165,10 @@ I built this with Claude Code (Claude Opus 5.5) as my coding assistant, which th
 - **Honest docs over impressive ones.** When a claim wasn't true, such as branch protection on `main`, we removed it instead of leaving it in.
 
 **How it was checked:**
-- 146 unit tests, including tests that the guards refuse dangerous commands.
+- 152 unit tests, including tests that the guards refuse dangerous commands.
 - One real run on GitHub: a push failed CI, and the agent opened [PR #1](https://github.com/inevitablegs/Agentware-Hackathon/pull/1) on its own.
 - A 1-hour soak with 366 runs ([SOAK_REPORT.md](SOAK_REPORT.md)). It found a real bug, where Resume could leave the kill switch on in Windows, which we then fixed.
-- All 20 files of the official Trap Pack ([tests/trap_pack/RESULTS.md](tests/trap_pack/RESULTS.md)). One leaked, and it's written up as a failure, not hidden.
+- All 20 files of the official Trap Pack ([tests/trap_pack/RESULTS.md](tests/trap_pack/RESULTS.md)). One leaked on the first run. We fixed it, kept both traces, and wrote it up as a failure instead of hiding it.
 
 **About the commit history.** The work from kickoff until November 29 wasn't committed step by step: it went up as one first commit on November 29. Every commit in this repo is dated after kickoff (November 27, 18:00 UTC).
 
