@@ -18,3 +18,4 @@ dist/
 workspace/
 runs/
 digest.txt
+runs-archive/
