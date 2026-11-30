@@ -150,6 +150,30 @@ Set these in `.env` (see [.env.example](.env.example)):
 
 ## How this was built
 
-The code was written with Claude Code (Claude Opus 5.5) as an AI coding assistant, which the rules allow.
+I built this with Claude Code (Claude Opus 5.5) as my coding assistant, which the rules allow. Claude Code wrote most of the code. I decided what to build, what the agent may and may not do, and what counts as done, and I ran and checked the results.
 
-**TODO:** describe what you designed, wrote or reviewed by hand, so you can explain the implementation to judges.
+**Before kickoff: the plan, no code.** I picked Track 5 and the job: when CI fails, find the cause, prove a fix and open a pull request, without ever touching `main`. The idea comes from two earlier tools of mine, GitPush and Agentic CI/CD, but no code was copied from them. I wrote the plan in [PLAN.md](PLAN.md) and the first night's build list in [KICKOFF.md](KICKOFF.md). The main choices were:
+- free OpenRouter models, so judges can run it without paying
+- a fake LLM with recorded answers, so it also runs with no key at all
+- safety enforced in code, not in the prompt
+- one small agent per job, with only one of them using the model
+
+**During the 72 hours.** The core loop, the guards, the dashboard and the GitHub workflow were built first. On the last two days I made these calls:
+- **Repo links run in Docker, not on my machine.** Pasting a link means running a stranger's code, so I chose a throwaway container with no access to my files or keys.
+- **Fixes for repo links stay local.** The agent commits the fix to a branch and writes the PR text, but never pushes to someone else's repo.
+- **Only I touch GitHub.** I push, change settings and submit myself. The assistant works on my machine only.
+- **Honest docs over impressive ones.** When a claim wasn't true, such as branch protection on `main`, we removed it instead of leaving it in.
+
+**How it was checked:**
+- 146 unit tests, including tests that the guards refuse dangerous commands.
+- One real run on GitHub: a push failed CI, and the agent opened [PR #1](https://github.com/inevitablegs/Agentware-Hackathon/pull/1) on its own.
+- A 1-hour soak with 366 runs ([SOAK_REPORT.md](SOAK_REPORT.md)). It found a real bug, where Resume could leave the kill switch on in Windows, which we then fixed.
+- All 20 files of the official Trap Pack ([tests/trap_pack/RESULTS.md](tests/trap_pack/RESULTS.md)). One leaked, and it's written up as a failure, not hidden.
+
+**About the commit history.** The work from kickoff until November 29 wasn't committed step by step: it went up as one first commit on November 29. Every commit in this repo is dated after kickoff (November 27, 18:00 UTC).
+
+**If you want to see how it works, start here:**
+- [agent/orchestrator.py](agent/orchestrator.py): the whole run, step by step, and every place it decides to stop
+- [agent/guard/git.py](agent/guard/git.py): why the agent can't push to `main`, force-push or merge
+- [agent/guard/patch.py](agent/guard/patch.py): what a fix is allowed to change
+- [agent/sandbox.py](agent/sandbox.py): how a linked repo's code is kept away from the host
