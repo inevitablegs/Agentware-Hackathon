@@ -1,4 +1,3 @@
-# TODO: check these keys against the official submission instructions.
 name = "GitPush with CICD Repair Agent"
 track = 5
 pitch = "When CI fails, it finds the cause, proves a fix and opens a pull request, with git guardrails enforced in code so it never touches main."

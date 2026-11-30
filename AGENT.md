@@ -16,9 +16,11 @@ The order can be changed with `LLM_MODELS` in `.env`.
 
 | Model | Tested | Result |
 |---|---|---|
-| `particle-1` | 4 real runs, 5 requests | Valid JSON every time, correct diagnosis every time. One HTTP 429 (rate limited); the agent retried after 1 second and got the answer |
-| `ernie-5.5-flash-preview` | Not yet | Never reached, because `particle-1` always answered |
+| `particle-1` | 9 runs (8 local, 1 on GitHub Actions), 9 answers | Valid JSON every time, and every run ended as expected: 5 fixes of `demo-target` (risk 10 to 14, including the GitHub run that opened PR #1) and 3 refusals on `demo-target-refuse`. Rate limited (HTTP 429) 4 times: the agent retried after 1 second, and once gave up on it and fell back to the next model |
+| `ernie-5.5-flash-preview` | 1 run, 1 answer | Reached once, when `particle-1` was rate limited. Valid JSON; it found the contradictory tests in `demo-target-refuse` and proposed no edits |
 | `gemma-4-31b-it` | Not yet | Never reached |
+
+Counted from the audit trails of every real-model run, on November 28 to 30.
 
 Without an API key, or with `--fake-llm`, the agent uses a **fake LLM** that returns recorded answers ([tests/fixtures/fake_llm.json](tests/fixtures/fake_llm.json)). It's used for the tests, for development, and for anyone running the demo without a key.
 
@@ -91,16 +93,25 @@ Pre-flight -> Collector -> flaky check
 | Publish | Repairer + Publisher, `agent/agents/publisher.py` | `agentic-fix/*` branch and commit, `pr.md`; or `stop.md` |
 | Audit | `agent/audit.py` | Every step above is recorded as it happens |
 
+**Three ways a run starts.** The loop is the same in each; only the source and the publish step differ.
+
+| Trigger | Source | Tests run | Publish |
+|---|---|---|---|
+| `--github`, from the Agent repair workflow when Demo CI fails | the failing branch's checkout | on the Actions runner | push `agentic-fix/*`, open a PR |
+| `--local <path>` | a local folder or repo (scratch copy if not a repo) | with the agent's own Python | local branch + `pr.md` |
+| `--repo <link>`, or the dashboard's link form | shallow clone of a public repo | in a Docker sandbox, offline | local branch + `pr.md`, never pushed |
+
 ---
 
 ## Tools the agent uses
 
 | Tool | Used for | Guarded by |
 |---|---|---|
-| git | Read state, worktrees, create the fix branch, commit | `agent/guard/git.py` (allowlist) |
+| git | Read state, worktrees, create the fix branch, commit, push `agentic-fix/*` (GitHub mode), shallow clone (repo links) | `agent/guard/git.py` (allowlist) |
 | pytest | Run the tests | `agent/guard/shell.py` (allowlist, timeout, cancellable) |
+| Docker | Repo links only: run a linked repo's install and tests in a throwaway container | `agent/guard/docker.py` (allowlist: no mounts, no host env, no privileges), `agent/sandbox.py` |
 | OpenRouter API | Diagnosis | `agent/llm.py` (request budget, daily cap, retries, cancellable) |
-| GitHub REST API | Push and open PRs (not built yet) | Token scope (SAFETY.md) |
+| GitHub REST API | GitHub mode: list open agent PRs, open a PR. Nothing else | `agent/github.py` (two methods), the workflow token's scope (SAFETY.md) |
 
 ---
 
@@ -111,7 +122,8 @@ Pre-flight -> Collector -> flaky check
 | Language | Python 3.12 |
 | LLM client | `httpx`, calling OpenRouter's OpenAI-compatible API directly |
 | Dashboard | FastAPI + uvicorn, server-sent events, one HTML page with no frontend framework |
-| Tests | pytest (65 tests) |
+| Tests | pytest (145 tests) |
+| Sandbox (repo links only) | Docker, image `python:3.12-slim` |
 | Config | `python-dotenv` |
 
 Dependencies ([requirements.txt](requirements.txt)): `httpx`, `python-dotenv`, `pytest`, `fastapi`, `uvicorn`.
@@ -130,7 +142,9 @@ Set these in `.env` (see [.env.example](.env.example)):
 | `LLM_MAX_REQUESTS_PER_RUN` | 6 | Requests per run, including retries |
 | `MAX_TRIES` | 3 | Repair tries per run |
 | `TEST_TIMEOUT_SEC` | 120 | Timeout for one test run |
-| `RUN_TIMEOUT_SEC` | 900 | Time budget for a whole run |
+| `RUN_TIMEOUT_SEC` | 900 | Time budget for a whole run (at least 1800 for repo links) |
+| `SANDBOX_IMAGE` | `python:3.12-slim` | Repo links: the Docker image tests run in |
+| `INSTALL_TIMEOUT_SEC` | 600 | Repo links: seconds for each dependency install step |
 
 ---
 
