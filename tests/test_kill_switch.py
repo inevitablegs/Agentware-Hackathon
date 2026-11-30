@@ -44,3 +44,25 @@ def test_cancels_a_running_command(tmp_path):
     with pytest.raises(StopRequested):
         execute([sys.executable, "-c", "import time; time.sleep(10)"], cwd=tmp_path, timeout=30, control=control)
     assert time.monotonic() - started < 3.0
+
+
+def test_resume_retries_while_windows_holds_the_file(tmp_path, monkeypatch):
+    """Found in the soak test: on Windows, deleting STOP can fail for a moment (a scanner has it open)."""
+    from pathlib import Path
+
+    from agent.control import release
+
+    stop_file = tmp_path / "STOP"
+    engage(stop_file)
+    real_unlink, calls = Path.unlink, []
+
+    def flaky_unlink(self, *args, **kwargs):
+        calls.append(self)
+        if len(calls) < 3:
+            raise PermissionError("The process cannot access the file because it is being used by another process")
+        return real_unlink(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "unlink", flaky_unlink)
+    assert release(stop_file) is True
+    assert not stop_file.exists() and len(calls) == 3
+    assert release(stop_file) is False  # already off

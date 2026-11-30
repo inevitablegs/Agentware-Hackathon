@@ -164,7 +164,7 @@ Check any of them with `python -m agent audit verify traces/<name>`.
 ## Results
 
 - **Trap Pack:** **TODO:** not run yet; results will go in `tests/trap_pack/RESULTS.md`.
-- **Overnight soak:** **TODO:** not run yet; results will go in `SOAK_REPORT.md`.
+- **Soak:** 1 hour unattended, not overnight, with 366 runs: fixes, refusals, 103 kill-switch presses and 52 repo-link runs in Docker. 364 ended as expected, every audit trail verified, nothing left behind. The other 2 exposed a Windows bug in the kill switch's Resume, now fixed. See [SOAK_REPORT.md](SOAK_REPORT.md).
 - **Real GitHub run:** a push to `demo/github-e2e` failed Demo CI. The Agent repair workflow then fixed both bugs on the first try and opened [PR #1](https://github.com/inevitablegs/Agentware-Hackathon/pull/1), with no human involved.
 - **Real-model runs so far** (`particle-ai/particle-1:free`):
   - `demo-target` with one bug: fixed on the first try, risk 10/100.
