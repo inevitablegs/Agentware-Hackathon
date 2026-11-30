@@ -4,7 +4,7 @@
 
 **Agentware 2026 · Track 5: Developer Workflow**
 
-**TODO:** demo video link (3 minutes or less, unlisted YouTube)
+**Demo video (2:56):** https://youtu.be/XzXnKdX89P8. One unattended run each on `demo-target`, `demo-target-refuse` and a real repo from a link, plus the kill switch. The narration is an offline AI voice.
 
 > **New code.** This project was written from scratch during Agentware (Nov 27–30, 2026). It shares a name and ideas with an earlier tool of mine, GitPush, but no code.
 
